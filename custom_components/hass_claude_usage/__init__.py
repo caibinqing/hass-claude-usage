@@ -273,19 +273,22 @@ def _stabilize_reset_times(new: dict[str, Any], old: dict[str, Any] | None) -> N
     polls, crossing minute boundaries and spamming the recorder with noise. Keep
     the previously reported timestamp unless the new one moved far enough to be a
     genuine reset (see RESET_TIME_JITTER_SECONDS). Covers the flat *_reset_time
-    keys and each limits[] bucket's resets_at (an entity attribute, so its churn
-    hits the recorder too)."""
+    keys plus the timestamps inside each limits[] bucket and promo_credits[]
+    program (entity attributes, so their churn hits the recorder too)."""
     if not old:
         return
     for key in RESET_TIME_KEYS:
         if key in new:
             new[key] = _stable_reset_value(new[key], old.get(key))
-    old_limits = old.get("limits") or {}
-    for bucket_key, bucket in (new.get("limits") or {}).items():
-        old_bucket = old_limits.get(bucket_key) or {}
-        bucket["resets_at"] = _stable_reset_value(
-            bucket.get("resets_at"), old_bucket.get("resets_at")
-        )
+    for group in ("limits", "promo_credits"):
+        old_group = old.get(group) or {}
+        for entry_key, entry in (new.get(group) or {}).items():
+            old_entry = old_group.get(entry_key) or {}
+            for field in ("resets_at", "ends_at"):
+                if field in entry:
+                    entry[field] = _stable_reset_value(
+                        entry[field], old_entry.get(field)
+                    )
 
 
 def _stable_reset_value(new_val: Any, old_val: Any) -> Any:
